@@ -394,4 +394,7 @@
     <string name="dev_closed_tag">✖ مغلق</string>
     <string name="target_status_closed">✖ التطبيق مغلق تماماً على هذا الجوال (اضغط «إعادة تشغيل التطبيق» لإرجاعه)</string>
     <string name="closed_by_parent">التطبيق مغلق من جوال ولي الأمر — يعود عندما يعيد تشغيله</string>
+    <string name="login_pin_label">الرقم السري</string>
+    <string name="login_btn">🔑 دخول</string>
+    <string name="login_create_btn">🔑 إنشاء رقم سري والدخول</string>
 </resources>

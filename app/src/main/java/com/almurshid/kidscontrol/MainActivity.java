@@ -73,7 +73,7 @@ public class MainActivity extends AppCompatActivity {
             getIntent().removeExtra("stop_request");
             tvHomeStatus.post(this::confirmStop);   // طلب الإيقاف من الإشعار
         } else if (b == null) {
-            tvHomeStatus.post(this::openSettings);  // فتح التطبيق يطلب الدخول بالرقم السري مباشرة
+            tvHomeStatus.post(this::focusLogin);   // شاشة الدخول: ركّز خانة الرقم السري
         }
     }
 
@@ -92,9 +92,20 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         // عند العودة للتطبيق (من الخلفية أيضاً) نعود دائماً للشاشة الرئيسية
         // ونُغلق قسم الإعدادات، فلا يصل إليه الطفل بلا رقم سري.
-        if (authed) closeSettingsSection();
+        if (authed && !prefs.parentModeActive()) closeSettingsSection();
         refreshHome();
+        updateLoginForm();
         if (authed) refreshPermissionStatus();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // خرجت من التطبيق: تبقى الجلسة 90 ثانية فقط (تكفي للعودة من صفحة البطارية/الأذونات)
+        if (authed) {
+            long now = System.currentTimeMillis();
+            prefs.setParentUntil(Math.min(now + 90_000L, now + PARENT_MODE_MS));
+        }
     }
 
     @Override
@@ -112,7 +123,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btn_home_stop).setOnClickListener(v -> confirmStop());      // إيقاف برقم سري
         findViewById(R.id.btn_home_close).setOnClickListener(v -> confirmFullClose()); // إغلاق تام برقم سري
         applyHomeRoleLock(prefs.isChild()); // إخفاء الإيقاف/الإغلاق على جهاز الطفل
-        findViewById(R.id.btn_home_battery).setOnClickListener(v -> {
+        View.OnClickListener batt = v -> {
+            prefs.setParentUntil(System.currentTimeMillis() + PARENT_MODE_MS);   // صفحة النظام لا تُحجب
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                         Uri.parse("package:" + getPackageName())));
@@ -120,8 +132,18 @@ public class MainActivity extends AppCompatActivity {
                 try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
                 catch (Throwable ignored) { }
             }
+        };
+        findViewById(R.id.btn_home_battery).setOnClickListener(batt);
+        findViewById(R.id.btn_app_battery).setOnClickListener(batt);
+        // شاشة الدخول: خانة الرقم السري + زر دخول (بلا نوافذ منبثقة)
+        final EditText loginPin = findViewById(R.id.et_login_pin);
+        findViewById(R.id.btn_open_settings).setOnClickListener(v -> doLogin());
+        findViewById(R.id.btn_login_forgot).setOnClickListener(v -> startResetPin());
+        loginPin.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { doLogin(); return true; }
+            return false;
         });
-        findViewById(R.id.btn_open_settings).setOnClickListener(v -> openSettings()); // رقم سري + بصمة
+        updateLoginForm();
         findViewById(R.id.btn_download_latest).setOnClickListener(v -> UpdateChecker.check(this, true));
         TextView ver = findViewById(R.id.tv_version);
         try {
@@ -216,6 +238,64 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** فتح الإعدادات: رقم سري ثم بصمة. */
+    /** شاشة الدخول: بلا رقم سري بعد → زر إنشاء؛ وإلا خانة الرقم + دخول. */
+    private void updateLoginForm() {
+        boolean has = prefs.hasPin();
+        View pin = findViewById(R.id.et_login_pin);
+        if (pin != null) pin.setVisibility(has ? View.VISIBLE : View.GONE);
+        View forgot = findViewById(R.id.btn_login_forgot);
+        if (forgot != null) forgot.setVisibility(has ? View.VISIBLE : View.GONE);
+        Button go = findViewById(R.id.btn_open_settings);
+        if (go != null) go.setText(has ? R.string.login_btn : R.string.login_create_btn);
+    }
+
+    private void focusLogin() {
+        EditText in = findViewById(R.id.et_login_pin);
+        if (in == null || in.getVisibility() != View.VISIBLE) return;
+        in.requestFocus();
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(in, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        } catch (Throwable ignored) { }
+    }
+
+    private void doLogin() {
+        if (!prefs.hasPin()) { promptCreatePin(); return; }
+        EditText in = findViewById(R.id.et_login_pin);
+        String pin = in.getText().toString().trim();
+        if (prefs.pinLocked()) {
+            Toast.makeText(this, getString(R.string.pin_locked_fmt, (int) ((prefs.pinLockedSec() + 59) / 60)), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (prefs.checkPin(pin)) {
+            in.setText("");
+            try {
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(in.getWindowToken(), 0);
+            } catch (Throwable ignored) { }
+            reveal();
+        } else {
+            in.setText("");
+            Toast.makeText(this, prefs.pinLocked() ? getString(R.string.pin_locked_fmt, (int) ((prefs.pinLockedSec() + 59) / 60)) : getString(R.string.pin_wrong), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** أي لمسة داخل الإعدادات تمدّد جلسة ولي الأمر 5 دقائق (خمول 5 دقائق = خروج). */
+    private long lastTouchExtend = 0L;
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (authed) {
+            long now = System.currentTimeMillis();
+            if (now - lastTouchExtend > 20_000L) {
+                lastTouchExtend = now;
+                prefs.setParentUntil(now + PARENT_MODE_MS);
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     private void openSettings() {
         if (!prefs.hasPin()) {
             promptCreatePin();   // أول مرة: أنشئ الرقم السري ثم افتح الإعدادات
@@ -251,6 +331,9 @@ public class MainActivity extends AppCompatActivity {
         prefs.setParentUntil(0L);
         findViewById(R.id.settings_root).setVisibility(View.GONE);
         findViewById(R.id.home_root).setVisibility(View.VISIBLE);
+        EditText in = findViewById(R.id.et_login_pin);
+        if (in != null) in.setText("");
+        updateLoginForm();
     }
 
     private void promptCreatePin() {
@@ -1361,6 +1444,10 @@ public class MainActivity extends AppCompatActivity {
         }
         w.setText(sb.toString().trim());
         w.setVisibility(sb.length() > 0 ? View.VISIBLE : View.GONE);
+        TextView w2 = findViewById(R.id.tv_app_warn);
+        View fix2 = findViewById(R.id.btn_app_battery);
+        if (w2 != null) { w2.setText(sb.toString().trim()); w2.setVisibility(sb.length() > 0 ? View.VISIBLE : View.GONE); }
+        if (fix2 != null) fix2.setVisibility(batt ? View.GONE : View.VISIBLE);
     }
 
     /** أزرار الفتح والإيقاف والتشغيل عن بُعد: تظهر لولي الأمر عند اختيار جهاز طفل فقط. */

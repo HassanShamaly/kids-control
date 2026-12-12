@@ -309,6 +309,9 @@ public class MonitorService extends Service {
         RemoteSync.pullIfDue(this, screenOnNow ? 60_000L : 15 * 60_000L);
         // انتهاء الإعداد اللحظي ← العودة للإعداد الافتراضي
         ConfigApplier.checkInstantExpiry(prefs, now);
+        // الإعداد اللحظي هو الحاكم ما دام سارياً: لا ساعات دوام ولا قيود ليل ولا أيام مفتوحة
+        // ولا حد شاشة ولا عودة تلقائية تُبطله، حتى ينتهي زمنه.
+        final boolean instantOn = prefs.instantUntil() > now;
 
         // موقوف عن بُعد من جوال ولي الأمر: لا قفل ولا احتساب، وتبقى المزامنة فقط لاستقبال أمر التشغيل
         if (prefs.remoteOff()) {
@@ -335,7 +338,7 @@ public class MonitorService extends Service {
         }
 
         // جدول التعطيل
-        if (prefs.inPauseWindow()) {
+        if (!instantOn && prefs.inPauseWindow()) {
             if (locked) onUnlocked();
             currentCat = AppClassifier.CAT_NONE;
             updateNotificationPaused();
@@ -343,7 +346,7 @@ public class MonitorService extends Service {
         }
 
         // العودة التلقائية للإعداد الافتراضي كل مدة محددة
-        maybeRevertDefaults(now);
+        if (!instantOn) maybeRevertDefaults(now);
 
         // أثناء القفل
         if (locked) {
@@ -380,7 +383,7 @@ public class MonitorService extends Service {
 
         // حد وقت الشاشة العام (مستقل): أي استخدام للجوال في أي تطبيق يُحتسب، وبعد المدة استراحة إجبارية.
         // يبدأ العدّ من جديد إذا ابتعد الطفل عن الجوال (الشاشة مطفأة) مدة الاستراحة كاملة.
-        if (prefs.screenOn()) {
+        if (prefs.screenOn() && !instantOn) {
             String f0 = fgA11y != null ? fgA11y : fgUsage;
             boolean call = f0 != null && (f0.contains("dialer") || f0.contains("incallui") || f0.contains("telecom"));
             long restMs = Math.max(1, prefs.breakMinutes()) * 60_000L;
@@ -398,7 +401,7 @@ public class MonitorService extends Service {
                     prefs.setScreenUsedMs(0L);
                 }
             }
-        } else if (nightScreenMs != 0L) {
+        } else if (!prefs.screenOn() && nightScreenMs != 0L) {
             nightScreenMs = 0L;
             prefs.setScreenUsedMs(0L);
         }
@@ -432,13 +435,17 @@ public class MonitorService extends Service {
             sessionMs += delta;
             lastMonitoredTs = now;
             // الحد يُطبَّق على الرصيد الموحّد، فلا ينفع التبديل بين الفيديو والألعاب
-            long limitMs = prefs.effectiveLimit(cat == AppClassifier.CAT_YT) * 60_000L;
+            // أثناء اللحظي: مدته هو فقط (لا حد الليل ولا الأيام المفتوحة)
+            int limMin = instantOn ? (cat == AppClassifier.CAT_YT ? prefs.ytLimit() : prefs.gameLimit())
+                                   : prefs.effectiveLimit(cat == AppClassifier.CAT_YT);
+            long limitMs = limMin * 60_000L;
             if (limitMs > 0 && periodMs >= limitMs && now > graceUntil) {
                 triggerLock(cat);
             }
         } else {
             long cooldown = prefs.cooldownSec() * 1000L;
-            if (currentCat != AppClassifier.CAT_NONE && (now - lastMonitoredTs) > cooldown) {
+            // أثناء اللحظي لا يُصفَّر الرصيد بالابتعاد: الدقائق الممنوحة مجموع واحد حتى تنتهي
+            if (!instantOn && currentCat != AppClassifier.CAT_NONE && (now - lastMonitoredTs) > cooldown) {
                 // ابتعد الطفل فترة كافية: جلسة جديدة تماماً
                 usedMs[AppClassifier.CAT_YT] = 0;
                 usedMs[AppClassifier.CAT_GAME] = 0;
@@ -635,6 +642,8 @@ public class MonitorService extends Service {
         lockedCat = AppClassifier.CAT_YT;
         prefs.setLocked(true, lockedCat);
         breakUntil = now + Math.max(1, prefs.breakMinutes()) * 60_000L;
+        // المنع الفوري (لحظي = 0) يبقى حاكماً حتى نهاية الاستراحة: لا تُلغيه ساعات الدوام مثلاً
+        prefs.setInstantUntil(breakUntil);
         saveState(now, true);
         pauseMedia();
         KidsAccessibilityService.goHome();

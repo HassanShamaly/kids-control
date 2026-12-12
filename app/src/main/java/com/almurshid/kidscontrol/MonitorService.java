@@ -140,7 +140,9 @@ public class MonitorService extends Service {
     /** يشغّل الخدمة إن كانت المراقبة مفعّلة. */
     public static void ensureRunning(Context c) {
         try {
-            if (!new Prefs(c).enabled()) return;
+            Prefs pp = new Prefs(c);
+            if (!pp.enabled()) return;
+            if (pp.remoteClosed()) { Watchdog.scheduleClosedCheck(c); return; }   // مغلق تماماً عن بُعد
             Intent svc = new Intent(c, MonitorService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) c.startForegroundService(svc);
             else c.startService(svc);
@@ -317,6 +319,18 @@ public class MonitorService extends Service {
         if (prefs.remoteOff()) {
             if (breakUntil > now) endBreak();
             else if (locked) onUnlocked();
+            if (prefs.remoteClosed()) {
+                // إغلاق تام من جوال ولي الأمر: لا خدمة ولا إشعار. يتفقد أمر إعادة التشغيل كل ~5 دقائق.
+                locked = false;
+                postRemoveOverlay();
+                KidsAccessibilityService.setLockdown(false);
+                Watchdog.scheduleClosedCheck(this);
+                uiHandler.post(() -> {
+                    try { stopForeground(true); } catch (Throwable ignored) { }
+                    stopSelf();
+                });
+                return;
+            }
             currentCat = AppClassifier.CAT_NONE;
             updateNotificationRemoteOff();
             return;

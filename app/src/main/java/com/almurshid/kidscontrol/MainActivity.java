@@ -650,6 +650,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startMonitoring() {
+        if (prefs.remoteClosed()) {
+            // مغلق تماماً من جوال ولي الأمر: لا يُشغَّل محلياً، لكن نتفقد فوراً إن طلب ولي الأمر إعادة التشغيل
+            Toast.makeText(this, R.string.closed_by_parent, Toast.LENGTH_LONG).show();
+            final Context app = getApplicationContext();
+            new Thread(() -> { if (RemoteSync.checkReopenBlocking(app)) MonitorService.ensureRunning(app); }).start();
+            return;
+        }
         if (!hasUsageAccess()) {
             Toast.makeText(this, R.string.need_usage, Toast.LENGTH_LONG).show();
             startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
@@ -1109,22 +1116,45 @@ public class MainActivity extends AppCompatActivity {
             else box.addView(actionCard(R.string.act_resume, R.string.act_resume_sub,
                     () -> { startMonitoring(); renderEditActions(); }));
             box.addView(actionCard(R.string.act_close, R.string.act_close_sub, this::confirmFullClose));
-        } else if (d != null && d.off) {
-            box.addView(actionCard(R.string.act_resume, R.string.act_resume_sub, () -> {
-                RemoteSync.setPower(this, id, true, true);
-                markTargetOff(id, false);
+        } else if (d != null && d.closed) {
+            box.addView(actionCard(R.string.act_reopen, R.string.act_reopen_sub, () -> {
+                RemoteSync.setPower(this, id, true, false, true);
+                markTargetClosed(id, false);
             }));
         } else {
-            box.addView(actionCard(R.string.act_stop, R.string.act_stop_sub, () ->
+            if (d != null && d.off) {
+                box.addView(actionCard(R.string.act_resume, R.string.act_resume_sub, () -> {
+                    RemoteSync.setPower(this, id, true, true);
+                    markTargetOff(id, false);
+                }));
+            } else {
+                box.addView(actionCard(R.string.act_stop, R.string.act_stop_sub, () ->
+                        new AlertDialog.Builder(this)
+                                .setMessage(getString(R.string.remote_stop_confirm, d != null ? d.name : id))
+                                .setPositiveButton(R.string.remote_stop_yes, (dlg, w) -> {
+                                    RemoteSync.setPower(this, id, false, true);
+                                    markTargetOff(id, true);
+                                })
+                                .setNegativeButton(R.string.cancel, null)
+                                .show()));
+            }
+            // إغلاق تام عن بُعد (يعاد تشغيله من هنا خلال ~5 دقائق)
+            box.addView(actionCard(R.string.act_close, R.string.act_close_remote_sub, () ->
                     new AlertDialog.Builder(this)
-                            .setMessage(getString(R.string.remote_stop_confirm, d != null ? d.name : id))
-                            .setPositiveButton(R.string.remote_stop_yes, (dlg, w) -> {
-                                RemoteSync.setPower(this, id, false, true);
-                                markTargetOff(id, true);
+                            .setMessage(getString(R.string.remote_close_confirm, d != null ? d.name : id))
+                            .setPositiveButton(R.string.remote_close_yes, (dlg, w) -> {
+                                RemoteSync.setPower(this, id, false, true, true);
+                                markTargetClosed(id, true);
                             })
                             .setNegativeButton(R.string.cancel, null)
                             .show()));
         }
+    }
+
+    private void markTargetClosed(String id, boolean closed) {
+        RemoteSync.Device d = findTarget(id);
+        if (d != null) d.closed = closed;
+        markTargetOff(id, closed);
     }
 
     /** الإعداد اللحظي: خانة واحدة للمدة بالدقائق ثم إرسال. 0 = منع الجوال الآن. */
@@ -1154,7 +1184,8 @@ public class MainActivity extends AppCompatActivity {
     /** سطر مختصر لحالة جهاز طفل في بطاقة القائمة. */
     private String cardSummary(RemoteSync.Device d) {
         StringBuilder sb = new StringBuilder(seenText(d.lastSeen));
-        if (d.off) sb.append("  ·  ").append(getString(R.string.dev_off_tag));
+        if (d.closed) sb.append("  ·  ").append(getString(R.string.dev_closed_tag));
+        else if (d.off) sb.append("  ·  ").append(getString(R.string.dev_off_tag));
         org.json.JSONObject m = d.meta;
         if (m == null || !m.has("ver")) return sb.append("  ·  ").append(getString(R.string.card_old)).toString();
         if (d.cfgRev != 0L) sb.append("  ·  ").append(getString(
@@ -1233,7 +1264,7 @@ public class MainActivity extends AppCompatActivity {
                 getString(prefs.enabled() ? R.string.self_running : R.string.self_stopped)
                         + "\n" + deviceSummary("", false), ""));
         for (RemoteSync.Device d : mTargets) {
-            box.addView(deviceCard((d.off ? "⏸ " : "👦 ") + d.name,
+            box.addView(deviceCard((d.closed ? "✖ " : d.off ? "⏸ " : "👦 ") + d.name,
                     cardSummary(d) + "\n" + deviceSummary(d.id, false), d.id));
         }
         if (mTargets.isEmpty() && prefs.isParent() && prefs.syncConfigured()) {
@@ -1400,7 +1431,8 @@ public class MainActivity extends AppCompatActivity {
         StringBuilder sb = new StringBuilder();
         sb.append(d.name).append("  ·  ").append(seenText(d.lastSeen));
         org.json.JSONObject m = d.meta;
-        if (d.off) sb.append('\n').append(getString(R.string.target_status_off));
+        if (d.closed) sb.append('\n').append(getString(R.string.target_status_closed));
+        else if (d.off) sb.append('\n').append(getString(R.string.target_status_off));
         if (m == null || !m.has("ver")) {
             sb.append('\n').append(getString(R.string.st_old_version));
         } else {

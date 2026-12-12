@@ -35,6 +35,7 @@ public class RemoteSync {
         public final String id, name;
         public final long lastSeen;
         public boolean off;            // التطبيق موقوف عن بُعد على هذا الجهاز
+        public boolean closed;         // مغلق تماماً عن بُعد
         public org.json.JSONObject meta;   // حالة الجهاز كما أبلغ بها (قد تكون null)
         public long cfgRev;            // إصدار الإعداد الافتراضي المنشور له
         public long instantTs;         // آخر أمر لحظي منشور له (0 = لا يوجد)
@@ -53,6 +54,7 @@ public class RemoteSync {
         o.put("model", Build.MODEL);
         o.put("lastSeen", System.currentTimeMillis() + Prefs.clockOffsetMs);   // بتوقيت الخادم
         o.put("off", p.remoteOff());
+        o.put("closed", p.remoteClosed());
         // تأكيد الاستلام
         o.put("appliedRev", p.lastDefaultRev());
         o.put("instantTs", p.lastInstantSeen());
@@ -154,8 +156,7 @@ public class RemoteSync {
                 if (pw != null) {
                     long ts = pw.optLong("ts", 0L);
                     if (ts > 0 && ts != p.lastPowerSeen()) {
-                        p.setLastPowerSeen(ts);
-                        p.setRemoteOff(!pw.optBoolean("on", true));
+                        applyPower(c, p, pw);
                         registerDevice(c);   // حدّث الحالة الظاهرة عند ولي الأمر فوراً
                     }
                 }
@@ -317,7 +318,41 @@ public class RemoteSync {
      * إيقاف/تشغيل التطبيق على الجهاز المحدَّد عن بُعد. يُحفظ في عقدة مستقلة (power)
      * حتى لا يمحوه نشر الإعداد الافتراضي.
      */
+    /** يطبّق أمر التشغيل/الإيقاف/الإغلاق التام المستلَم من ولي الأمر. */
+    static void applyPower(Context c, Prefs p, org.json.JSONObject pw) {
+        boolean on = pw.optBoolean("on", true);
+        p.setLastPowerSeen(pw.optLong("ts", 0L));
+        p.setRemoteOff(!on);
+        boolean close = !on && pw.optBoolean("close", false);
+        p.setRemoteClosed(close);
+    }
+
+    /**
+     * يُستدعى والتطبيق مغلق تماماً (من المنبّه الدوري، خارج الخيط الرئيسي): يقرأ أمر التشغيل فقط.
+     * @return true إذا طلب ولي الأمر إعادة التشغيل
+     */
+    public static boolean checkReopenBlocking(Context c) {
+        Prefs p = new Prefs(c);
+        if (!p.remoteClosed() || !p.syncConfigured()) return false;
+        String[] r = read(powerNode(p, p.deviceId()));
+        if (r[0] == null || r[0].trim().length() < 3 || "null".equals(r[0].trim())) return false;
+        try {
+            org.json.JSONObject pw = new org.json.JSONObject(r[0]);
+            long ts = pw.optLong("ts", 0L);
+            if (ts > 0 && ts != p.lastPowerSeen()) {
+                applyPower(c, p, pw);
+                registerDevice(c);
+            }
+        } catch (Throwable ignored) { }
+        return !p.remoteClosed();
+    }
+
     public static void setPower(final Context c, final String targetId, final boolean on, final boolean showResult) {
+        setPower(c, targetId, on, false, showResult);
+    }
+
+    /** close=true مع on=false: إغلاق تام (تتوقف الخدمة كلياً ويتفقد إعادة التشغيل كل ~5 دقائق). */
+    public static void setPower(final Context c, final String targetId, final boolean on, final boolean close, final boolean showResult) {
         final Prefs p = new Prefs(c);
         final Handler ui = new Handler(Looper.getMainLooper());
         if (targetId == null || targetId.isEmpty()) {
@@ -329,11 +364,12 @@ public class RemoteSync {
             return;
         }
         final String url = powerNode(p, targetId);
-        final String body = "{\"on\":" + on + ",\"ts\":" + System.currentTimeMillis() + "}";
+        final String body = "{\"on\":" + on + ",\"close\":" + (close && !on) + ",\"ts\":" + System.currentTimeMillis() + "}";
         new Thread(() -> {
             boolean ok = write(url, "PUT", body);
             if (showResult) ui.post(() -> Toast.makeText(c,
-                    !ok ? R.string.sync_failed : on ? R.string.remote_resume_sent : R.string.remote_stop_sent,
+                    !ok ? R.string.sync_failed : on ? R.string.remote_resume_sent
+                            : close ? R.string.remote_close_sent : R.string.remote_stop_sent,
                     Toast.LENGTH_LONG).show());
         }).start();
     }
@@ -392,18 +428,23 @@ public class RemoteSync {
                     while (it.hasNext()) {
                         String id = it.next();
                         org.json.JSONObject dev = root.optJSONObject(id);
-                        String name = id; long seen = 0L; boolean off = false;
+                        String name = id; long seen = 0L; boolean off = false, closed = false;
                         if (dev != null) {
                             org.json.JSONObject meta = dev.optJSONObject("meta");
                             if (meta != null) {
                                 name = meta.optString("name", id);
                                 seen = meta.optLong("lastSeen", 0L);
                                 off = meta.optBoolean("off", false);
+                                closed = meta.optBoolean("closed", false);
                             }
                             org.json.JSONObject pw = dev.optJSONObject("power");   // الأمر الأحدث المرسَل
-                            if (pw != null && pw.optLong("ts", 0L) > seen) off = !pw.optBoolean("on", true);
+                            if (pw != null && pw.optLong("ts", 0L) > seen) {
+                                off = !pw.optBoolean("on", true);
+                                closed = off && pw.optBoolean("close", false);
+                            }
                         }
                         Device d = new Device(id, name, seen, off);
+                        d.closed = closed;
                         if (dev != null) {
                             d.meta = dev.optJSONObject("meta");
                             org.json.JSONObject cf = dev.optJSONObject("config");

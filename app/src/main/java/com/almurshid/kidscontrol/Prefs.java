@@ -136,6 +136,9 @@ public class Prefs {
     private static final String K_LAST_POWER = "last_power_seen";   // آخر أمر إيقاف/تشغيل نُفّذ
     public boolean remoteOff()              { return sp.getBoolean(K_REMOTE_OFF, false); }
     public void setRemoteOff(boolean v)     { sp.edit().putBoolean(K_REMOTE_OFF, v).apply(); }
+    /** مغلق تماماً من جوال ولي الأمر: لا خدمة ولا إشعار، ويتفقد أمر إعادة التشغيل كل ~5 دقائق. */
+    public boolean remoteClosed()           { return sp.getBoolean("remote_closed", false); }
+    public void setRemoteClosed(boolean v)  { sp.edit().putBoolean("remote_closed", v).commit(); }
     public long lastPowerSeen()             { return sp.getLong(K_LAST_POWER, 0L); }
     public void setLastPowerSeen(long v)    { sp.edit().putLong(K_LAST_POWER, v).apply(); }
 

@@ -34,6 +34,19 @@ public final class Watchdog {
         } catch (Throwable ignored) { }
     }
 
+    /** والتطبيق مغلق تماماً عن بُعد: تفقّد أمر إعادة التشغيل بعد ~5 دقائق. */
+    public static void scheduleClosedCheck(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent i = new Intent(c, BootReceiver.class).setAction(ACTION);
+            PendingIntent pi = PendingIntent.getBroadcast(c, 79, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + 5 * 60_000L, pi);
+        } catch (Throwable ignored) { }
+    }
+
     public static void schedule(Context c) {
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);

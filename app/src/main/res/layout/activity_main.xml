@@ -59,20 +59,18 @@
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <TextView android:id="@+id/tv_home_warn"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:visibility="gone" android:textColor="@color/warn" android:textSize="14sp"
-                android:padding="12dp" android:background="@drawable/field_bg" android:layout_marginTop="8dp" />
-            <Button android:id="@+id/btn_home_battery" style="@style/Secondary" android:visibility="gone"
-                android:text="@string/fix_battery" />
-            <Button android:id="@+id/btn_home_start" style="@style/Primary" android:text="@string/start_monitor" />
-            <Button android:id="@+id/btn_home_stop" style="@style/Secondary" android:text="@string/stop_monitor" />
-            <Button android:id="@+id/btn_home_close" style="@style/Danger" android:text="@string/close_app" />
-
-            <View style="@style/Divider" />
-
-            <Button android:id="@+id/btn_open_settings" style="@style/Secondary" android:text="@string/open_settings" />
-            <Button android:id="@+id/btn_download_latest" style="@style/Secondary" android:text="@string/download_latest" />
+            <!-- نموذج الدخول -->
+            <androidx.cardview.widget.CardView style="@style/Card">
+                <LinearLayout style="@style/CardInner">
+                    <TextView style="@style/FieldLabel" android:text="@string/login_pin_label" />
+                    <EditText android:id="@+id/et_login_pin" style="@style/Num"
+                        android:inputType="numberPassword" android:gravity="center"
+                        android:textSize="26sp" android:letterSpacing="0.3" android:maxLength="12"
+                        android:imeOptions="actionDone" android:hint="••••" />
+                    <Button android:id="@+id/btn_open_settings" style="@style/Primary" android:text="@string/login_btn" />
+                    <Button android:id="@+id/btn_login_forgot" style="@style/Secondary" android:text="@string/forgot_pin" />
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
 
             <TextView
                 android:id="@+id/tv_version"
@@ -105,9 +103,23 @@
                         android:backgroundTint="@color/card" android:textColor="@color/text"
                         android:contentDescription="@string/app_settings_title" />
                 </LinearLayout>
+                <TextView android:id="@+id/tv_home_warn"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:visibility="gone" android:textColor="@color/warn" android:textSize="14sp"
+                    android:padding="12dp" android:background="@drawable/field_bg" android:layout_marginTop="8dp" />
+                <Button android:id="@+id/btn_home_battery" style="@style/Secondary" android:visibility="gone"
+                    android:text="@string/fix_battery" />
+                <!-- أزرار قديمة (التحكم بجوالك صار من بطاقته) — مخفية -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:visibility="gone">
+                    <Button android:id="@+id/btn_home_start" style="@style/Primary" android:text="@string/start_monitor" />
+                    <Button android:id="@+id/btn_home_stop" style="@style/Secondary" android:text="@string/stop_monitor" />
+                    <Button android:id="@+id/btn_home_close" style="@style/Danger" android:text="@string/close_app" />
+                </LinearLayout>
                 <TextView style="@style/Hint" android:text="@string/devices_list_hint" />
                 <LinearLayout android:id="@+id/ll_device_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
                 <Button android:id="@+id/btn_refresh_devices" style="@style/Secondary" android:text="@string/refresh_devices" />
+                <Button android:id="@+id/btn_download_latest" style="@style/Secondary" android:text="@string/download_latest" />
                 <Button android:id="@+id/btn_close_settings" style="@style/Secondary" android:text="@string/logout" />
             </LinearLayout>
 
@@ -300,6 +312,12 @@
                     android:text="@string/app_settings_title" android:textColor="@color/text"
                     android:textSize="22sp" android:textStyle="bold" android:gravity="center"
                     android:paddingTop="10dp" android:paddingBottom="4dp" />
+                <TextView android:id="@+id/tv_app_warn"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:visibility="gone" android:textColor="@color/warn" android:textSize="14sp"
+                    android:padding="12dp" android:background="@drawable/field_bg" android:layout_marginTop="8dp" />
+                <Button android:id="@+id/btn_app_battery" style="@style/Secondary" android:visibility="gone"
+                    android:text="@string/fix_battery" />
             <!-- إشعار جهاز الطفل (يظهر عندما يكون الدور = طفل) -->
             <TextView android:id="@+id/tv_child_notice"
                 android:layout_width="match_parent"

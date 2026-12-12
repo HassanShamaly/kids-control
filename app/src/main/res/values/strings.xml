@@ -292,7 +292,7 @@
     <string name="remote_stop_confirm">سيتوقف التطبيق على «%1$s» خلال دقيقة: لا قفل ولا احتساب للوقت حتى تعيد تشغيله من جوالك. متابعة؟</string>
     <string name="remote_stop_yes">نعم، أوقفه</string>
     <string name="remote_stop_sent">تم إرسال أمر الإيقاف ⏸ — يتوقف خلال دقيقة</string>
-    <string name="remote_resume_sent">تم إرسال أمر التشغيل ▶ — يعود خلال دقيقة</string>
+    <string name="remote_resume_sent">تم إرسال أمر التشغيل ▶ — يعود خلال دقيقة (أو نحو 5 دقائق إن كان مغلقاً تماماً)</string>
     <string name="dev_off_tag">⏸ متوقف</string>
     <string name="target_status_off">⏸ التطبيق متوقف حالياً على هذا الجهاز (اضغط «إعادة تشغيل» لإرجاعه)</string>
     <string name="n_remote_off">⏸ متوقف من جهاز ولي الأمر</string>
@@ -385,4 +385,13 @@
     <string name="quran_suggest_title">استغل الاستراحة في مراجعة وردك 🌿</string>
     <string name="quran_suggest_sub">افتح صحبة القرآن وراجع ما تحفظ حتى تنتهي الاستراحة</string>
     <string name="quran_open">📖 افتح صحبة القرآن</string>
+    <string name="act_close_remote_sub">يتوقف التطبيق كلياً على هذا الجوال (بلا إشعار ولا مراقبة) حتى تعيد تشغيله من هنا</string>
+    <string name="act_reopen">▶ إعادة تشغيل التطبيق</string>
+    <string name="act_reopen_sub">التطبيق مغلق تماماً على هذا الجوال — يعود خلال 5 دقائق تقريباً، أو فور فتحه على الجوال</string>
+    <string name="remote_close_confirm">سيُغلق التطبيق تماماً على «%1$s» خلال دقيقة: لا مراقبة ولا قفل ولا إشعار. تعيد تشغيله من هنا ويعود خلال 5 دقائق تقريباً. متابعة؟</string>
+    <string name="remote_close_yes">نعم، أغلقه</string>
+    <string name="remote_close_sent">تم إرسال أمر الإغلاق ✖ — يُغلق خلال دقيقة</string>
+    <string name="dev_closed_tag">✖ مغلق</string>
+    <string name="target_status_closed">✖ التطبيق مغلق تماماً على هذا الجوال (اضغط «إعادة تشغيل التطبيق» لإرجاعه)</string>
+    <string name="closed_by_parent">التطبيق مغلق من جوال ولي الأمر — يعود عندما يعيد تشغيله</string>
 </resources>

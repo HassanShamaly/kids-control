@@ -55,6 +55,12 @@ public class RemoteSync {
         o.put("lastSeen", System.currentTimeMillis() + Prefs.clockOffsetMs);   // بتوقيت الخادم
         o.put("off", p.remoteOff());
         o.put("closed", p.remoteClosed());
+        o.put("role", p.isParent() ? "parent" : "child");
+        // الإعداد الافتراضي الحالي (للوحة التحكم على الويب)
+        try {
+            String base = p.baseConfigJson();
+            o.put("cfg", base.isEmpty() ? p.exportConfig() : new org.json.JSONObject(base));
+        } catch (Throwable ignored) { }
         // تأكيد الاستلام
         o.put("appliedRev", p.lastDefaultRev());
         o.put("instantTs", p.lastInstantSeen());
@@ -106,9 +112,12 @@ public class RemoteSync {
     // ===== جهاز الطفل =====
 
     /** يسجّل هذا الجهاز (اسمه وآخر ظهور) ليظهر في قائمة جهاز ولي الأمر. */
+    /** الأجهزة التي تُدار عن بُعد: أجهزة الأطفال، وجوال ولي الأمر أيضاً (للتحكم من لوحة الويب). */
+    private static boolean selfSync(Prefs p) { return p.isChild() || p.isParent(); }
+
     public static void registerDevice(final Context c) {
         final Prefs p = new Prefs(c);
-        if (!p.isChild() || !p.syncConfigured()) return;
+        if (!selfSync(p) || !p.syncConfigured()) return;
         final String url = metaNode(p, p.deviceId());
         final Context app = c.getApplicationContext();
         new Thread(() -> {
@@ -124,7 +133,7 @@ public class RemoteSync {
 
     public static void pullIfDue(Context c, long minIntervalMs) {
         Prefs p = new Prefs(c);
-        if (!p.isChild() || !p.syncConfigured()) return;
+        if (!selfSync(p) || !p.syncConfigured()) return;
         long now = System.currentTimeMillis();
         if (now - lastPullTs < minIntervalMs) return;
         lastPullTs = now;
@@ -151,7 +160,7 @@ public class RemoteSync {
                 try { root = new org.json.JSONObject(body); } catch (Throwable ignored) { }
             }
             // أمر الإيقاف/التشغيل عن بُعد
-            if (root != null && p.isChild()) {
+            if (root != null && selfSync(p)) {
                 org.json.JSONObject pw = root.optJSONObject("power");
                 if (pw != null) {
                     long ts = pw.optLong("ts", 0L);
@@ -180,7 +189,7 @@ public class RemoteSync {
                     }
                     // ٢) اللحظي: يُنفَّذ مرة واحدة لكل أمر جديد، ضمن مدته
                     org.json.JSONObject ins = o.optJSONObject("instant");
-                    if (ins != null && p.isChild()) {
+                    if (ins != null && selfSync(p)) {
                         long ts = ins.optLong("ts", 0L);
                         if (ts > 0 && ts != p.lastInstantSeen() && ins.optBoolean("block", false)) {
                             // منع فوري (لحظي = 0): يُنفَّذ فقط إن كان حديثاً
@@ -220,7 +229,7 @@ public class RemoteSync {
     /** @return true إن وُجد أمر فتح جديد (نُفّذ أو تُجوهل لقِدَمه). */
     private static boolean maybeRemoteUnlock(Context c, Prefs p, org.json.JSONObject o) {
         try {
-            if (!p.isChild()) return false;
+            if (!selfSync(p)) return false;
             long unlock = o.optLong("unlock", 0L);   // بتوقيت الخادم
             if (unlock <= 0) return false;
             if (unlock == p.lastUnlockSeen()) return false;
@@ -427,6 +436,7 @@ public class RemoteSync {
                     java.util.Iterator<String> it = root.keys();
                     while (it.hasNext()) {
                         String id = it.next();
+                        if (id.equals(p.deviceId())) continue;   // جوال ولي الأمر نفسه يظهر كـ«هذا الجوال»
                         org.json.JSONObject dev = root.optJSONObject(id);
                         String name = id; long seen = 0L; boolean off = false, closed = false;
                         if (dev != null) {

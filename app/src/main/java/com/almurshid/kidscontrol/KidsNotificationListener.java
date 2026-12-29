@@ -2,6 +2,7 @@ package com.almurshid.kidscontrol;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -42,6 +43,28 @@ public class KidsNotificationListener extends NotificationListenerService {
         } catch (Throwable ignored) { }
     }
 
+    private static volatile long sohbaPlayingAt = 0L;
+
+    /** هل يشغّل صحبة القرآن صوت تلاوة الآن (خلال آخر ٣٠ ثانية)؟ */
+    public static boolean sohbaPlayingRecently() {
+        return sohbaPlayingAt != 0L && android.os.SystemClock.elapsedRealtime() - sohbaPlayingAt < 30_000L;
+    }
+
+    /** جلسة صوت صحبة القرآن: تطبيقه المثبّت، أو صفحته في كروم (عنوانها «صحبة القرآن»). */
+    private static boolean isSohbaSession(Context c, MediaController mc) {
+        String pk = mc.getPackageName();
+        if (QuranPass.isSohbaPkg(c, pk)) return true;
+        if (!QuranPass.isBrowserFamily(pk)) return false;
+        try {
+            MediaMetadata md = mc.getMetadata();
+            if (md == null) return false;
+            return QuranPass.isSohbaTitle(md.getString(MediaMetadata.METADATA_KEY_TITLE))
+                    || QuranPass.isSohbaTitle(md.getString(MediaMetadata.METADATA_KEY_ALBUM))
+                    || QuranPass.isSohbaTitle(md.getString(MediaMetadata.METADATA_KEY_ARTIST))
+                    || QuranPass.isSohbaTitle(md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        } catch (Throwable t) { return false; }
+    }
+
     public static Set<String> playingPackages(Context c) {
         try {
             MediaSessionManager msm = (MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -53,6 +76,8 @@ public class KidsNotificationListener extends NotificationListenerService {
                 PlaybackState st = mc.getPlaybackState();
                 if (st != null && (st.getState() == PlaybackState.STATE_PLAYING
                         || st.getState() == PlaybackState.STATE_BUFFERING)) {
+                    // تلاوة صحبة القرآن ليست فيديو: لا تُحتسب أبداً (نشجّع المراجعة)
+                    if (isSohbaSession(c, mc)) { sohbaPlayingAt = android.os.SystemClock.elapsedRealtime(); continue; }
                     out.add(mc.getPackageName());
                 }
             }

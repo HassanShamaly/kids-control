@@ -33,6 +33,55 @@ public final class QuranPass {
     }
     static void end() { until = 0L; }
 
+    private static final java.util.Map<String, Boolean> sohbaPkgCache = new java.util.HashMap<>();
+
+    /** تطبيق صحبة القرآن المثبّت (تطبيق ويب باسم صحبة القرآن). وقته لا يُحتسب أبداً. */
+    static boolean isSohbaPkg(Context c, String pkg) {
+        if (pkg == null || !pkg.startsWith("org.chromium.webapk")) return false;
+        synchronized (sohbaPkgCache) {
+            Boolean b = sohbaPkgCache.get(pkg);
+            if (b != null) return b;
+        }
+        boolean r;
+        try {
+            PackageManager pm = c.getPackageManager();
+            r = looksLikeSohba(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+        } catch (Throwable t) { r = false; }
+        synchronized (sohbaPkgCache) { sohbaPkgCache.put(pkg, r); }
+        return r;
+    }
+
+    /** نافذة تطبيق ويب مثبّت داخل كروم، وصحبة القرآن مثبّت على الجوال (كروم يستضيف نافذته). */
+    static boolean isSohbaAppWindow(Context c, String pkg, String cls) {
+        if (pkg == null || cls == null || !isChrome(pkg)) return false;
+        if (!(cls.contains(".webapps.") || cls.contains("WebApk") || cls.contains("Webapp"))) return false;
+        return sohbaInstalled(c);
+    }
+
+    private static volatile long sohbaCheckedAt = 0L;
+    private static volatile boolean sohbaInstalledCached = false;
+
+    static boolean sohbaInstalled(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (sohbaCheckedAt != 0L && now - sohbaCheckedAt < 10 * 60_000L) return sohbaInstalledCached;
+        boolean r = false;
+        try {
+            Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(URL));
+            for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(v, 0)) {
+                if (ri.activityInfo != null && isSohbaPkg(c, ri.activityInfo.packageName)) { r = true; break; }
+            }
+        } catch (Throwable ignored) { }
+        sohbaInstalledCached = r; sohbaCheckedAt = now;
+        return r;
+    }
+
+    /** عنوان جلسة صوت من كروم هو صفحة صحبة القرآن (عنوانها «صحبة القرآن»). */
+    static boolean isSohbaTitle(CharSequence s) {
+        if (s == null) return false;
+        String t = s.toString();
+        return t.contains("صحبة") || t.toLowerCase().contains("sohba");
+    }
+
     private static boolean isChrome(String pkg) {
         return pkg.equals("com.android.chrome") || pkg.startsWith("com.chrome.");
     }

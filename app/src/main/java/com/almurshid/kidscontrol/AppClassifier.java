@@ -104,6 +104,7 @@ public class AppClassifier {
         if (pkg.equals(ctx.getPackageName())) return CAT_NONE;
         if (prefs.getSet(Prefs.K_ALLOWED).contains(pkg)) return CAT_NONE;
         if (NEVER.contains(pkg) || isLauncher(pkg)) return CAT_NONE;
+        if (QuranPass.isSohbaPkg(ctx, pkg)) return CAT_NONE;   // صحبة القرآن: لا يُحتسب أبداً
 
         if (isGame(pkg)) return CAT_GAME;
         if (isVideoApp(pkg)) return CAT_YT;
@@ -143,6 +144,7 @@ public class AppClassifier {
         for (String p : playing) {
             if (p == null || p.equals(ctx.getPackageName())) continue;
             if (allowed.contains(p) || NEVER.contains(p)) continue;
+            if (QuranPass.isSohbaPkg(ctx, p)) continue;
             if (prefs.getSet(Prefs.K_EXC_VIDEO).contains(p)) continue;
             if (isLauncher(p) || isAudioApp(p)) continue;
             return p;

@@ -117,6 +117,7 @@ public class MonitorService extends Service {
     private long overlaySuppressUntil = 0L; // لم يعد يُضبط أبداً: الطبقة لا تُخفى أثناء القفل
 
     private String lastFg = null;
+    private String lastFgCls = null;   // نشاط المقدمة (يميّز نافذة تطبيق ويب في كروم)
     private long lastEventQueryTs = 0L;
     private long lastNotifTs = 0L;
     private String lastDiag = "";
@@ -400,10 +401,15 @@ public class MonitorService extends Service {
         if (prefs.screenOn() && !instantOn) {
             String f0 = fgA11y != null ? fgA11y : fgUsage;
             boolean call = f0 != null && (f0.contains("dialer") || f0.contains("incallui") || f0.contains("telecom"));
+            // صحبة القرآن لا يُحتسب من وقت الشاشة: تطبيقه المثبّت، أو كروم وهو يشغّل تلاوته
+            String fS = fgUsage != null ? fgUsage : fgA11y;
+            boolean sohba = fS != null && (QuranPass.isSohbaPkg(this, fS)
+                    || (QuranPass.isBrowserFamily(fS) && KidsNotificationListener.sohbaPlayingRecently())
+                    || (fS.equals(fgUsage) && QuranPass.isSohbaAppWindow(this, fS, lastFgCls)));
             long restMs = Math.max(1, prefs.breakMinutes()) * 60_000L;
             if (active) {
                 screenIdleSince = 0L;
-                if (!call && now > graceUntil) {
+                if (!call && !sohba && now > graceUntil) {
                     nightScreenMs += delta;
                     if (now - lastNightSaveTs > 20_000L) { lastNightSaveTs = now; prefs.setScreenUsedMs(nightScreenMs); }
                     if (nightScreenMs >= Math.max(1, prefs.screenMin()) * 60_000L) { triggerNightBreak(); return; }
@@ -501,8 +507,10 @@ public class MonitorService extends Service {
                 int t = e.getEventType();
                 if (t == UsageEvents.Event.MOVE_TO_FOREGROUND) {
                     lastFg = e.getPackageName();
+                    lastFgCls = e.getClassName();
                 } else if (t == 16 /* SCREEN_NON_INTERACTIVE */) {
                     lastFg = null;
+                    lastFgCls = null;
                 }
             }
             lastEventQueryTs = now;

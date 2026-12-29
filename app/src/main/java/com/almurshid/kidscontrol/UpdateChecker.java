@@ -33,6 +33,16 @@ public class UpdateChecker {
     private static final String RELEASES_API =
             "https://api.github.com/repos/HassanShamaly/kids-control/releases/latest";
 
+    private static volatile long lastAuto = 0L;
+
+    /** فحص تلقائي بعد دخول ولي الأمر (مرة كل ٥ دقائق على الأكثر): يعرض نافذة التحديث إن وُجد، ويصمت غير ذلك. */
+    public static void autoCheck(Activity act) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastAuto != 0L && now - lastAuto < 5 * 60_000L) return;
+        lastAuto = now;
+        check(act, false);
+    }
+
     /** @param userInitiated true إذا ضغط ولي الأمر الزر (فنُظهر النتيجة دائماً). */
     public static void check(final Activity act, final boolean userInitiated) {
         final Handler ui = new Handler(Looper.getMainLooper());
@@ -67,7 +77,7 @@ public class UpdateChecker {
     }
 
     private static void promptUpdate(final Activity act, String verName, final String apkUrl) {
-        if (act.isFinishing()) return;
+        if (act.isFinishing() || act.isDestroyed()) return;
         new AlertDialog.Builder(act)
                 .setTitle(R.string.upd_title)
                 .setMessage(act.getString(R.string.upd_msg, verName))

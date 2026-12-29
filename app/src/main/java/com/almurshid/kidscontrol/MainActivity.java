@@ -458,6 +458,7 @@ public class MainActivity extends AppCompatActivity {
     private void reveal() {
         try {
             revealInner();
+            UpdateChecker.autoCheck(this);   // بعد الدخول فقط: نافذة التثبيت لا تُفتح للطفل
         } catch (Throwable t) {
             // لا ننهار: نعود للرئيسية ونعرض رسالة بدل الإغلاق المفاجئ
             closeSettingsSection();

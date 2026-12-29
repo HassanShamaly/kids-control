@@ -54,7 +54,7 @@ public class KidsNotificationListener extends NotificationListenerService {
     private static boolean isSohbaSession(Context c, MediaController mc) {
         String pk = mc.getPackageName();
         if (QuranPass.isSohbaPkg(c, pk)) return true;
-        if (!QuranPass.isBrowserFamily(pk)) return false;
+        if (!QuranPass.isMediaBrowser(pk)) return false;
         try {
             MediaMetadata md = mc.getMetadata();
             if (md == null) return false;

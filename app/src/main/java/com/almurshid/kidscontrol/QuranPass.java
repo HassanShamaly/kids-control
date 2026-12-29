@@ -37,7 +37,7 @@ public final class QuranPass {
 
     /** تطبيق صحبة القرآن المثبّت (تطبيق ويب باسم صحبة القرآن). وقته لا يُحتسب أبداً. */
     static boolean isSohbaPkg(Context c, String pkg) {
-        if (pkg == null || !pkg.startsWith("org.chromium.webapk")) return false;
+        if (pkg == null || !pkg.contains(".webapk")) return false;   // كروم أو متصفح سامسونج
         synchronized (sohbaPkgCache) {
             Boolean b = sohbaPkgCache.get(pkg);
             if (b != null) return b;
@@ -46,14 +46,14 @@ public final class QuranPass {
         try {
             PackageManager pm = c.getPackageManager();
             r = looksLikeSohba(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
-        } catch (Throwable t) { r = false; }
+        } catch (Throwable t) { return false; }   // تعذّرت القراءة: لا نثبّت النتيجة
         synchronized (sohbaPkgCache) { sohbaPkgCache.put(pkg, r); }
         return r;
     }
 
     /** نافذة تطبيق ويب مثبّت داخل كروم، وصحبة القرآن مثبّت على الجوال (كروم يستضيف نافذته). */
     static boolean isSohbaAppWindow(Context c, String pkg, String cls) {
-        if (pkg == null || cls == null || !isChrome(pkg)) return false;
+        if (pkg == null || cls == null || !isMediaBrowser(pkg)) return false;
         if (!(cls.contains(".webapps.") || cls.contains("WebApk") || cls.contains("Webapp"))) return false;
         return sohbaInstalled(c);
     }
@@ -78,8 +78,13 @@ public final class QuranPass {
     /** عنوان جلسة صوت من كروم هو صفحة صحبة القرآن (عنوانها «صحبة القرآن»). */
     static boolean isSohbaTitle(CharSequence s) {
         if (s == null) return false;
-        String t = s.toString();
-        return t.contains("صحبة") || t.toLowerCase().contains("sohba");
+        // تطابق تام: فيديو في المتصفح يحوي عنوانه كلمة «صحبة» لا يُستثنى
+        return "صحبة القرآن".contentEquals(s.toString().trim());
+    }
+
+    /** متصفح قد يستضيف صحبة القرآن وصوته: كروم أو متصفح سامسونج. (لا يغيّر المسموح أثناء الاستراحة) */
+    static boolean isMediaBrowser(String pkg) {
+        return pkg != null && (isBrowserFamily(pkg) || pkg.startsWith("com.sec.android.app.sbrowser"));
     }
 
     private static boolean isChrome(String pkg) {

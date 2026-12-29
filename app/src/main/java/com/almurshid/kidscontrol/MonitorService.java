@@ -404,7 +404,7 @@ public class MonitorService extends Service {
             // صحبة القرآن لا يُحتسب من وقت الشاشة: تطبيقه المثبّت، أو كروم وهو يشغّل تلاوته
             String fS = fgUsage != null ? fgUsage : fgA11y;
             boolean sohba = fS != null && (QuranPass.isSohbaPkg(this, fS)
-                    || (QuranPass.isBrowserFamily(fS) && KidsNotificationListener.sohbaPlayingRecently())
+                    || (QuranPass.isMediaBrowser(fS) && KidsNotificationListener.sohbaPlayingRecently())
                     || (fS.equals(fgUsage) && QuranPass.isSohbaAppWindow(this, fS, lastFgCls)));
             long restMs = Math.max(1, prefs.breakMinutes()) * 60_000L;
             if (active) {
